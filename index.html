@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RANJITH ASSISTANT AI</title>
+<style>
+:root{--bg:#171326;--panel:#231d39;--line:#3d3460;--text:#eeeaf7;--gold:#f2b134;--teal:#5fd4c4}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 "Segoe UI",sans-serif}
+header{padding:18px 24px;border-bottom:1px solid var(--line)}h1{margin:0;font:600 1.5rem Georgia,serif}
+main{display:grid;grid-template-columns:minmax(260px,1fr) 2fr;gap:24px;padding:24px}@media(max-width:700px){main{grid-template-columns:1fr}}
+section{background:var(--panel);border-radius:10px;padding:16px;margin-bottom:16px}h2{font-size:1.05rem;margin:0 0 10px}
+input,button{font:inherit;padding:8px 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--text);max-width:100%}
+button{background:var(--gold);color:#171326;border:0;cursor:pointer;margin:3px 0}button:disabled{opacity:.5}
+img{max-width:100%;border-radius:6px}.grid{display:flex;flex-wrap:wrap;gap:8px}figure{margin:0;width:140px;cursor:pointer;font-size:.8rem}
+#out{white-space:pre-wrap;color:var(--teal)}
+</style>
+<header><h1>RANJITH ASSISTANT AI</h1>Multimodal intelligence engine</header>
+<main><div>
+<section><h2>Image</h2><input type="file" id="file" accept="image/png,image/jpeg,image/webp" multiple><img id="view" alt="" hidden><div id="sel">Upload an image to begin.</div></section>
+</div><div>
+<section><h2>Understand</h2><button data-op="classify">Classify</button> <button data-op="caption">Short caption</button> <button data-op="long">Detailed caption</button> <button data-op="similar">Find similar</button></section>
+<section><h2>Ask about the image</h2><input id="q" placeholder="What is the person holding?"> <button data-op="vqa">Ask</button></section>
+<section><h2>Search your images</h2><input id="s" placeholder="A red car near a beach"> <button data-op="search">Search</button></section>
+<section><h2>Compare</h2><button data-op="mark">Set current as first</button> <button data-op="compare">Compare with current</button></section>
+<section><h2>Activity</h2><button data-op="stats">Show analytics</button></section>
+<section aria-live="polite"><h2>Results</h2><div id="out">Nothing yet.</div><div id="gallery" class="grid"></div></section>
+</div></main>
+<script>
+const $=id=>document.getElementById(id);let cur,first;
+async function api(url,data){const o=data===undefined?{}:{method:"POST",body:data instanceof FormData?data:JSON.stringify(data),headers:data instanceof FormData?{}:{"Content-Type":"application/json"}};
+const r=await fetch(url,o),j=await r.json();if(!r.ok)throw Error(j.error);return j}
+function select(id,name){cur=id;$("view").src="/images/"+id;$("view").hidden=false;$("sel").textContent=name}
+async function busy(fn){const b=document.querySelectorAll("button");b.forEach(x=>x.disabled=true);$("out").textContent="Working… the first run downloads the model.";
+try{await fn()}catch(e){$("out").textContent=e.message}b.forEach(x=>x.disabled=false)}
+$("file").onchange=e=>busy(async()=>{for(const f of e.target.files){const d=new FormData;d.append("file",f);const {result:r}=await api("/api/upload",d);select(r.id,r.name)}$("out").textContent="Uploaded and indexed."});
+document.querySelectorAll("button").forEach(b=>b.onclick=()=>busy(async()=>{const op=b.dataset.op,out=$("out");$("gallery").textContent="";
+if(op==="stats"){out.textContent=JSON.stringify(await api("/api/stats"),null,2);return}
+if(op!=="search"&&!cur)throw Error("Upload an image first.");
+if(op==="mark"){first=cur;out.textContent="First image set. Upload or pick another.";return}
+if(op==="compare"&&!first)throw Error("Set a first image before comparing.");
+const [url,data]={classify:["/api/classify/"+cur,{}],caption:["/api/caption/"+cur,{}],long:["/api/caption/"+cur,{long:true}],similar:["/api/similar/"+cur,{}],vqa:["/api/vqa/"+cur,{question:$("q").value}],search:["/api/search",{query:$("s").value}],compare:["/api/compare",{a:first,b:cur}]}[op];
+const {result:r,ms}=await api(url,data);
+if(op==="search"||op==="similar"){out.textContent=r.length?"Ranked by CLIP cosine similarity ("+ms+" ms)":"No indexed images to match.";
+for(const h of r){const f=document.createElement("figure"),i=new Image,c=document.createElement("figcaption");i.src="/images/"+h.id;i.alt=c.textContent=h.name+" "+h.score;f.append(i,c);f.onclick=()=>select(h.id,h.name);$("gallery").append(f)}}
+else out.textContent=(typeof r==="string"?r:JSON.stringify(r,null,2))+"\n\nModel output, not verified fact. "+ms+" ms"}));
+</script></html>
